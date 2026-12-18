@@ -1,1 +1,462 @@
+(() => {
+const ICEBREAKERS = [
+"Loadshedding is over, you have R500 and a free Friday night — where in SA are you
+going?"
+,
+"Bunny chow in Durban, Gatsby in Cape Town, or Kota in Jozi — defend your pick.
+"
+,
+"What is one South African song that instantly gets the whole room singing?"
+,
+"If you could teleport to any spot in Mzansi right now for the weekend, where would it be?"
+,
+"Chakalaka mild or extra hot? Be honest.
+"
+,
+"What is your underrated South African hidden gem (town, beach, trail, or eatery)?"
+];
+const WYR
+_
+PROMPTS = [
+["Road trip along the Garden Route"
+,
+"Drakensberg mountain cabin weekend"],
+["Unlimited Nando's for a year"
+,
+"Unlimited Woolies Chuckles for a year"],
+["Front-row Springboks match at Ellis Park"
+,
+"Sunset concert at Kirstenbosch"],
+["Never hit N1 traffic again"
+,
+"Never deal with water/power outages again"]
+];
+const STRANGER
+_
+PROFILES = [
+{ city: "Johannesburg"
+, province: "Gauteng"
+, code: "JHB"
+, lang: "English / isiZulu"
+, openers:
+["Howzit! Greetings from Jozi 👋"
+,
+"Awe! Having a good evening?"] },
+{ city: "Cape Town"
+, province: "Western Cape"
+, code: "CPT"
+, lang: "English / Afrikaans"
+,
+openers: ["Hey there from Cape Town! How's your night going?"
+,
+"Howzit! Windy side or warm
+side tonight?"] },
+{ city: "Durban"
+, province: "KwaZulu-Natal"
+, code: "DBN"
+, lang: "isiZulu / English"
+, openers:
+["Sawubona! Checking in from Durbs 🌊
+"
+,
+"Howzit! What's the vibe on your side?"] },
+{ city: "Pretoria"
+, province: "Gauteng"
+, code: "PTA"
+, lang: "Afrikaans / Setswana"
+, openers:
+["Goeienaand / Howzit from Pretoria!"
+,
+"Hey! Just jumped on for a quick chat.
+"] },
+{ city: "Gqeberha"
+, province: "Eastern Cape"
+, code: "PLZ"
+, lang: "isiXhosa / English"
+, openers:
+["Molo! Connecting from the Windy City.
+"
+,
+"Howzit! Ready for that icebreaker question?"] },
+{ city: "Bloemfontein"
+, province: "Free State & North"
+, code: "BFN"
+, lang: "Sesotho /
+Afrikaans"
+, openers: ["Dumela! Greetings from the Free State.
+"
+,
+"Howzit stranger! Where in SA
+are you chatting from?"] }
+];
+const FOLLOW
+_
+UPS = [
+"Haha fair point! Honestly I'd probably pick the exact same thing.
+"
+,
+"No ways, really? What part of SA are you connecting from?"
+,
+"100% agree. Have you been doing anything fun this week?"
+,
+"Classic Mzansi answer 😂 Want to play a quick round of Rock Paper Scissors or
+Tic-Tac-Toe?"
+,
+"That actually sounds lekker. I'm just winding down after a long day.
+"
+];
+const el = {
+landingView: document.getElementById("landingView"),
+chatView: document.getElementById("chatView"),
+brandBtn: document.getElementById("brandBtn"),
+regionSelect: document.getElementById("regionSelect"),
+langSelect: document.getElementById("langSelect"),
+ageConfirm: document.getElementById("ageConfirm"),
+ageError: document.getElementById("ageError"),
+startChatBtn: document.getElementById("startChatBtn"),
+onlineCount: document.getElementById("onlineCount"),
+strangerAvatar: document.getElementById("strangerAvatar"),
+strangerLabel: document.getElementById("strangerLabel"),
+strangerStatus: document.getElementById("strangerStatus"),
+strangerMeta: document.getElementById("strangerMeta"),
+icebreakerText: document.getElementById("icebreakerText"),
+icebreakerBtn: document.getElementById("icebreakerBtn"),
+gameToggleBtn: document.getElementById("gameToggleBtn"),
+gameDrawer: document.getElementById("gameDrawer"),
+gameStage: document.getElementById("gameStage"),
+closeGameBtn: document.getElementById("closeGameBtn"),
+reportBtn: document.getElementById("reportBtn"),
+skipBtn: document.getElementById("skipBtn"),
+messagesList: document.getElementById("messagesList"),
+typingRow: document.getElementById("typingRow"),
+typingLabel: document.getElementById("typingLabel"),
+chatForm: document.getElementById("chatForm"),
+msgInput: document.getElementById("msgInput"),
+sendBtn: document.getElementById("sendBtn"),
+rulesModal: document.getElementById("rulesModal"),
+rulesBtn: document.getElementById("rulesBtn"),
+inlineRulesLink: document.getElementById("inlineRulesLink"),
+closeRulesBtn: document.getElementById("closeRulesBtn"),
+acceptRulesModalBtn: document.getElementById("acceptRulesModalBtn")
+};
+let state = {
+connected: false,
+skipArmed: false,
+stranger: null,
+activeGame: "rps"
+,
+tttBoard: Array(9).fill(""),
+replyTimer: null,
+matchTimer: null
+};
+function sastTimeString() {
+try {
+return new Intl.DateTimeFormat("en-ZA"
+, {
+timeZone: "Africa/Johannesburg"
+,
+hour: "2-digit"
+,
+minute: "2-digit"
+}).format(new Date()) + " SAST";
+} catch {
+return "SAST";
+}
+}
+function appendMessage(kind, text) {
+const div = document.createElement("div");
+div.className = "msg " + kind;
+div.textContent = text;
+if (kind !== "system") {
+const time = document.createElement("span");
+time.className = "msg-time";
+time.textContent = sastTimeString();
+div.appendChild(time);
+}
+el.messagesList.appendChild(div);
+el.messagesList.scrollTop = el.messagesList.scrollHeight;
+}
+function setComposerEnabled(enabled) {
+el.msgInput.disabled = !enabled;
+el.sendBtn.disabled = !enabled;
+if (enabled) el.msgInput.focus();
+}
+function pickRandom(arr) {
+return arr[Math.floor(Math.random() * arr.length)];
+}
+function rotateIcebreaker(announce = false) {
+const q = pickRandom(ICEBREAKERS);
+el.icebreakerText.textContent = q;
+if (announce && state.connected) {
+appendMessage("system"
+,
+"New shared icebreaker dropped: \"" + q + "\"");
+}
+}
+function startMatching() {
+clearTimeout(state.replyTimer);
+clearTimeout(state.matchTimer);
+state.connected = false;
+state.skipArmed = false;
+el.skipBtn.textContent = "Skip (Esc)";
+el.skipBtn.classList.remove("next-ready");
+el.messagesList.innerHTML = "";
+el.typingRow.hidden = true;
+setComposerEnabled(false);
+const chosenProvince = el.regionSelect.value;
+const chosenLang = el.langSelect.value;
+el.strangerAvatar.textContent = "ZA";
+el.strangerLabel.textContent = "Finding a stranger...
+";
+el.strangerStatus.textContent = "Matching";
+el.strangerStatus.classList.remove("ended");
+el.strangerMeta.textContent = "Filter: " + chosenProvince + " • " + chosenLang;
+rotateIcebreaker(false);
+appendMessage("system"
+,
+"Looking for an online stranger in South Africa...
+");
+state.matchTimer = setTimeout(() => {
+const pool = chosenProvince === "Any Province"
+? STRANGER
+_
+PROFILES
+: STRANGER
+_
+PROFILES.filter((p) => p.province === chosenProvince);
+const stranger = pickRandom(pool.length ? pool : STRANGER
+_
+PROFILES);
+state.stranger = stranger;
+state.connected = true;
+state.tttBoard = Array(9).fill("");
+renderGame();
+el.strangerAvatar.textContent = stranger.code;
+el.strangerLabel.textContent = "Stranger (" + stranger.province + ")";
+el.strangerStatus.textContent = "Connected";
+el.strangerMeta.textContent = stranger.city + "
+,
+" + stranger.province + " • Local time " +
+sastTimeString();
+appendMessage("system"
+,
+"You're connected with a random stranger in " +
+stranger.province + "
+. Say howzit!");
+setComposerEnabled(true);
+queueStrangerReply(pickRandom(stranger.openers), 1100);
+}, 850);
+}
+function queueStrangerReply(text, delayMs = 1300) {
+if (!state.connected) return;
+el.typingLabel.textContent = "Stranger is typing...
+";
+el.typingRow.hidden = false;
+clearTimeout(state.replyTimer);
+state.replyTimer = setTimeout(() => {
+el.typingRow.hidden = true;
+if (state.connected) {
+appendMessage("stranger"
+, text);
+}
+}, delayMs);
+}
+function disconnectChat(reasonText) {
+clearTimeout(state.replyTimer);
+clearTimeout(state.matchTimer);
+state.connected = false;
+state.skipArmed = false;
+el.typingRow.hidden = true;
+setComposerEnabled(false);
+el.strangerStatus.textContent = "Disconnected";
+el.strangerStatus.classList.add("ended");
+el.skipBtn.textContent = "New Stranger";
+el.skipBtn.classList.add("next-ready");
+appendMessage("system"
+, reasonText + "
+— Chat history wiped from memory.
+");
+}
+// Mini-games
+function renderGame() {
+const game = state.activeGame;
+el.gameStage.innerHTML = "";
+if (game === "rps") {
+const label = document.createElement("span");
+label.textContent = "Pick a throw:";
+el.gameStage.appendChild(label);
+["Rock"
+,
+"Paper"
+,
+"Scissors"].forEach((choice) => {
+const btn = document.createElement("button");
+btn.type = "button";
+btn.className = "rps-btn";
+btn.textContent = choice;
+btn.onclick = () => {
+if (!state.connected) return;
+const opp = pickRandom(["Rock"
+,
+"Paper"
+,
+"Scissors"]);
+appendMessage("system"
+,
+"🎮 RPS: You threw " + choice + " vs Stranger's " + opp + "!");
+};
+el.gameStage.appendChild(btn);
+});
+} else if (game === "ttt") {
+const grid = document.createElement("div");
+grid.className = "ttt-grid";
+state.tttBoard.forEach((mark, idx) => {
+const cell = document.createElement("button");
+cell.type = "button";
+cell.className = "ttt-cell";
+cell.textContent = mark;
+cell.onclick = () => {
+if (!state.connected || state.tttBoard[idx]) return;
+state.tttBoard[idx] = "X";
+const open = state.tttBoard.map((v, i) => (v === "" ? i : -1)).filter((i) => i >= 0);
+if (open.length) {
+state.tttBoard[pickRandom(open)] = "O";
+}
+renderGame();
+};
+grid.appendChild(cell);
+});
+const resetBtn = document.createElement("button");
+resetBtn.type = "button";
+resetBtn.className = "rps-btn";
+resetBtn.textContent = "Reset Board";
+resetBtn.onclick = () => {
+state.tttBoard = Array(9).fill("");
+renderGame();
+};
+el.gameStage.appendChild(grid);
+el.gameStage.appendChild(resetBtn);
+} else if (game === "wyr") {
+const pair = pickRandom(WYR
+_
+PROMPTS);
+pair.forEach((option) => {
+const btn = document.createElement("button");
+btn.type = "button";
+btn.className = "wyr-btn";
+btn.textContent = option;
+btn.onclick = () => {
+if (!state.connected) return;
+appendMessage("me"
+,
+"Would You Rather pick: " + option);
+queueStrangerReply("Ooh good choice! I'd lean towards '" + pickRandom(pair) + "'
+though.
+"
+, 1100);
+};
+el.gameStage.appendChild(btn);
+});
+}
+}
+// Event listeners
+el.startChatBtn.addEventListener("click"
+, () => {
+if (!el.ageConfirm.checked) {
+el.ageError.hidden = false;
+return;
+}
+el.ageError.hidden = true;
+el.landingView.hidden = true;
+el.chatView.hidden = false;
+startMatching();
+});
+el.brandBtn.addEventListener("click"
+, () => {
+clearTimeout(state.replyTimer);
+clearTimeout(state.matchTimer);
+state.connected = false;
+el.chatView.hidden = true;
+el.landingView.hidden = false;
+});
+el.chatForm.addEventListener("submit"
+, (e) => {
+e.preventDefault();
+const text = el.msgInput.value.trim();
+if (!text || !state.connected) return;
+appendMessage("me"
+, text);
+el.msgInput.value = "";
+queueStrangerReply(pickRandom(FOLLOW
+_
+UPS), 1000 + Math.random() * 900);
+});
+el.skipBtn.addEventListener("click"
+, () => {
+if (!state.connected) {
+startMatching();
+return;
+}
+if (!state.skipArmed) {
+state.skipArmed = true;
+el.skipBtn.textContent = "Confirm Skip?";
+return;
+}
+disconnectChat("You skipped this stranger");
+});
+el.reportBtn.addEventListener("click"
+, () => {
+if (!state.connected) return;
+disconnectChat("Stranger reported and blocked from future matches");
+});
+el.icebreakerBtn.addEventListener("click"
+, () => rotateIcebreaker(true));
+el.gameToggleBtn.addEventListener("click"
+, () => {
+el.gameDrawer.hidden = !el.gameDrawer.hidden;
+if (!el.gameDrawer.hidden) renderGame();
+});
+el.closeGameBtn.addEventListener("click"
+, () => {
+el.gameDrawer.hidden = true;
+});
+document.querySelectorAll("
+.game-tab").forEach((tab) => {
+tab.addEventListener("click"
+, () => {
+document.querySelectorAll("
+.game-tab").forEach((t) => t.classList.remove("active"));
+tab.classList.add("active");
+state.activeGame = tab.dataset.game;
+renderGame();
+});
+});
+document.addEventListener("keydown"
+, (e) => {
+if (e.key === "Escape" && !el.chatView.hidden) {
+el.skipBtn.click();
+}
+});
+// Safety Modal
+const openRules = (e) => {
+if (e) e.preventDefault();
+if (typeof el.rulesModal.showModal === "function") el.rulesModal.showModal();
+};
+el.rulesBtn.addEventListener("click"
+, openRules);
+el.inlineRulesLink.addEventListener("click"
+, openRules);
+el.closeRulesBtn.addEventListener("click"
+, () => el.rulesModal.close());
+el.acceptRulesModalBtn.addEventListener("click"
+, () => {
+el.ageConfirm.checked = true;
+el.ageError.hidden = true;
+el.rulesModal.close();
+});
+// Subtle live online counter jitter
+setInterval(() => {
+const base = 1420 + Math.floor(Math.random() * 25);
+el.onlineCount.textContent = base.toLocaleString("en-ZA");
+}, 5000);})();
 

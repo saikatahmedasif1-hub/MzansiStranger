@@ -1,3 +1,4 @@
+const path = require('path');
 // server.js — Node.js + Express + Socket.IO Ephemeral Matchmaking Server (South Africa)
 const express = require("express");
 const http = require("http");
